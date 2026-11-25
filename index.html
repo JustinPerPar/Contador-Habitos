@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contador de hábitos</title>
+  <style>
+    :root {
+      --fondo: #F2F5F1;
+      --tinta: #1D2B24;
+      --apagado: #5B6B62;
+      --acento: #2F7D5B;
+      --linea: #D3DCD5;
+      --blanco: #FFFFFF;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--fondo);
+      color: var(--tinta);
+    }
+    main {
+      max-width: 32rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem;
+    }
+    h1 {
+      margin: 0 0 1.5rem;
+      font-size: 1.75rem;
+      line-height: 1.2;
+    }
+    form { display: flex; gap: 0.5rem; }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 0.7rem 0.85rem;
+      font: inherit;
+      color: inherit;
+      background: var(--blanco);
+      border: 1px solid var(--linea);
+      border-radius: 6px;
+    }
+    button {
+      padding: 0.7rem 1.1rem;
+      font: inherit;
+      font-weight: 600;
+      color: var(--blanco);
+      background: var(--acento);
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { background: #276A4D; }
+    input:focus-visible, button:focus-visible {
+      outline: 3px solid var(--tinta);
+      outline-offset: 2px;
+    }
+    ul { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+    li {
+      padding: 0.8rem 1rem;
+      background: var(--blanco);
+      border: 1px solid var(--linea);
+      border-radius: 6px;
+      margin-bottom: 0.5rem;
+    }
+    #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Contador de hábitos</h1>
+
+    <form id="formulario">
+      <input id="nuevo-habito" type="text" placeholder="Ej: Beber 2 litros de agua"
+             aria-label="Nombre del hábito" autocomplete="off">
+      <button type="submit">Añadir hábito</button>
+    </form>
+
+    <p id="vacio">Aún no tienes hábitos. Escribe el primero arriba.</p>
+    <ul id="lista"></ul>
+  </main>
+
+  <script>
+    // v0.1 (HU-1): escribir un hábito, pulsar el botón y verlo en la lista.
+
+    // Cogemos los elementos de la página que vamos a usar
+    const formulario = document.getElementById("formulario");
+    const campo = document.getElementById("nuevo-habito");
+    const lista = document.getElementById("lista");
+    const vacio = document.getElementById("vacio");
+
+    // Aquí guardamos los nombres de los hábitos (de momento solo mientras la página está abierta)
+    const habitos = [];
+
+    // Dibuja la lista de hábitos en la página
+    function mostrarHabitos() {
+      lista.innerHTML = "";
+      for (const nombre of habitos) {
+        const li = document.createElement("li");
+        li.textContent = nombre;
+        lista.appendChild(li);
+      }
+      // Si no hay hábitos se ve el mensaje de lista vacía
+      vacio.hidden = habitos.length > 0;
+    }
+
+    // Se ejecuta al pulsar el botón o la tecla Intro
+    formulario.addEventListener("submit", function (evento) {
+      evento.preventDefault(); // evita que la página se recargue
+      const nombre = campo.value.trim();
+      if (nombre === "") return; // no añade hábitos vacíos
+      habitos.push(nombre);
+      campo.value = "";
+      campo.focus();
+      mostrarHabitos();
+    });
+
+    mostrarHabitos();
+  </script>
+</body>
+</html>
