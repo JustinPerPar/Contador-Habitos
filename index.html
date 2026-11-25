@@ -60,6 +60,7 @@
     li {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 0.75rem;
       padding: 0.8rem 1rem;
       background: var(--blanco);
@@ -76,6 +77,8 @@
       cursor: default;
     }
     li.cumplido { background: #E3F1E8; border-color: var(--acento); }
+    li button.secundario { color: var(--apagado); background: transparent; border: 1px solid var(--linea); }
+    li button.secundario:hover { background: #EBF0EC; }
     li button.borrar { color: #8A2D2D; background: transparent; border: 1px solid var(--linea); }
     li button.borrar:hover { background: #F8E9E9; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
@@ -96,8 +99,8 @@
   </main>
 
   <script>
-    // v0.4 (HU-4 y HU-5): botón para borrar un hábito y colores para los hábitos cumplidos hoy.
-    // (La v0.3 guardó los hábitos en localStorage.)
+    // v0.5 (HU-6): botón "Deshacer" para quitar un "Cumplido hoy" marcado por error.
+    // (La v0.4 añadió el botón Borrar y los colores.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
@@ -174,7 +177,24 @@
           mostrarHabitos();
         });
 
-        li.append(nombre, contador, boton, borrar);
+        // Botón para deshacer el marcado de hoy (solo aparece si ya está marcado)
+        let deshacer = null;
+        if (yaHecho) {
+          deshacer = document.createElement("button");
+          deshacer.className = "secundario";
+          deshacer.textContent = "Deshacer";
+          deshacer.setAttribute("aria-label", "Deshacer el marcado de " + habito.nombre);
+          deshacer.addEventListener("click", function () {
+            habito.veces = Math.max(0, habito.veces - 1);
+            habito.ultimoDia = null;
+            guardarHabitos();
+            mostrarHabitos();
+          });
+        }
+
+        li.append(nombre, contador, boton);
+        if (deshacer) li.append(deshacer);
+        li.append(borrar);
         lista.appendChild(li);
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
