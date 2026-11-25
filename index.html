@@ -58,12 +58,18 @@
     }
     ul { list-style: none; margin: 1.5rem 0 0; padding: 0; }
     li {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
       padding: 0.8rem 1rem;
       background: var(--blanco);
       border: 1px solid var(--linea);
       border-radius: 6px;
       margin-bottom: 0.5rem;
     }
+    li .contador { margin-left: auto; color: var(--apagado); font-size: 0.9rem; }
+    li button { padding: 0.4rem 0.8rem; font-size: 0.9rem; }
+    button:disabled { background: #9DB5A8; cursor: default; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
   </style>
 </head>
@@ -82,7 +88,8 @@
   </main>
 
   <script>
-    // v0.1 (HU-1): escribir un hábito, pulsar el botón y verlo en la lista.
+    // v0.2 (HU-2): marcar un hábito como cumplido hoy y ver cuántas veces lo has cumplido.
+    // (La v0.1 ya permitía escribir un hábito y verlo en la lista.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
@@ -90,15 +97,40 @@
     const lista = document.getElementById("lista");
     const vacio = document.getElementById("vacio");
 
-    // Aquí guardamos los nombres de los hábitos (de momento solo mientras la página está abierta)
+    // Cada hábito es un objeto con su nombre, las veces cumplido y el último día en que se marcó.
+    // De momento solo se guardan mientras la página está abierta (la v0.3 los guardará).
     const habitos = [];
+
+    // Devuelve el día de hoy como texto, por ejemplo "Wed Nov 25 2026"
+    function hoy() {
+      return new Date().toDateString();
+    }
 
     // Dibuja la lista de hábitos en la página
     function mostrarHabitos() {
       lista.innerHTML = "";
-      for (const nombre of habitos) {
+      for (const habito of habitos) {
         const li = document.createElement("li");
-        li.textContent = nombre;
+
+        const nombre = document.createElement("span");
+        nombre.textContent = habito.nombre;
+
+        const contador = document.createElement("span");
+        contador.className = "contador";
+        contador.textContent = habito.veces === 1 ? "1 vez" : habito.veces + " veces";
+
+        // El botón solo se puede pulsar una vez al día por hábito
+        const yaHecho = habito.ultimoDia === hoy();
+        const boton = document.createElement("button");
+        boton.textContent = yaHecho ? "Hecho hoy" : "Cumplido hoy";
+        boton.disabled = yaHecho;
+        boton.addEventListener("click", function () {
+          habito.veces = habito.veces + 1;
+          habito.ultimoDia = hoy();
+          mostrarHabitos();
+        });
+
+        li.append(nombre, contador, boton);
         lista.appendChild(li);
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
@@ -110,7 +142,7 @@
       evento.preventDefault(); // evita que la página se recargue
       const nombre = campo.value.trim();
       if (nombre === "") return; // no añade hábitos vacíos
-      habitos.push(nombre);
+      habitos.push({ nombre: nombre, veces: 0, ultimoDia: null });
       campo.value = "";
       campo.focus();
       mostrarHabitos();
