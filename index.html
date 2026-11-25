@@ -69,7 +69,15 @@
     }
     li .contador { margin-left: auto; color: var(--apagado); font-size: 0.9rem; }
     li button { padding: 0.4rem 0.8rem; font-size: 0.9rem; }
-    button:disabled { background: #9DB5A8; cursor: default; }
+    button:disabled, button:disabled:hover {
+      color: var(--acento);
+      background: transparent;
+      border: 1px solid var(--acento);
+      cursor: default;
+    }
+    li.cumplido { background: #E3F1E8; border-color: var(--acento); }
+    li button.borrar { color: #8A2D2D; background: transparent; border: 1px solid var(--linea); }
+    li button.borrar:hover { background: #F8E9E9; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
   </style>
 </head>
@@ -88,8 +96,8 @@
   </main>
 
   <script>
-    // v0.3 (HU-3): guardar los hábitos en localStorage para que no se borren al recargar la página.
-    // (La v0.2 añadió el botón "Cumplido hoy" y el contador.)
+    // v0.4 (HU-4 y HU-5): botón para borrar un hábito y colores para los hábitos cumplidos hoy.
+    // (La v0.3 guardó los hábitos en localStorage.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
@@ -143,6 +151,7 @@
 
         // El botón solo se puede pulsar una vez al día por hábito
         const yaHecho = habito.ultimoDia === hoy();
+        if (yaHecho) li.className = "cumplido"; // se ve en verde
         const boton = document.createElement("button");
         boton.textContent = yaHecho ? "Hecho hoy" : "Cumplido hoy";
         boton.disabled = yaHecho;
@@ -153,7 +162,19 @@
           mostrarHabitos();
         });
 
-        li.append(nombre, contador, boton);
+        // Botón para borrar el hábito (pregunta antes, por si te equivocas al pulsar)
+        const borrar = document.createElement("button");
+        borrar.className = "borrar";
+        borrar.textContent = "Borrar";
+        borrar.setAttribute("aria-label", "Borrar el hábito " + habito.nombre);
+        borrar.addEventListener("click", function () {
+          if (!confirm("¿Borrar el hábito \"" + habito.nombre + "\"?")) return;
+          habitos.splice(habitos.indexOf(habito), 1);
+          guardarHabitos();
+          mostrarHabitos();
+        });
+
+        li.append(nombre, contador, boton, borrar);
         lista.appendChild(li);
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
