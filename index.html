@@ -30,6 +30,7 @@
       font-size: 1.75rem;
       line-height: 1.2;
     }
+    h2 { margin: 2rem 0 0.75rem; font-size: 1.2rem; }
     form { display: flex; gap: 0.5rem; }
     input {
       flex: 1;
@@ -82,6 +83,25 @@
     li button.borrar { color: #8A2D2D; background: transparent; border: 1px solid var(--linea); }
     li button.borrar:hover { background: #F8E9E9; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
+
+    /* Tabla de la semana */
+    .tabla-caja { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--blanco);
+      border: 1px solid var(--linea);
+    }
+    th, td {
+      padding: 0.5rem;
+      text-align: center;
+      border: 1px solid var(--linea);
+      font-size: 0.9rem;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    th.hoy { background: #E3F1E8; }
+    td.hecho { background: var(--acento); color: var(--blanco); font-weight: 700; }
+    td.sin-hacer { color: var(--apagado); }
   </style>
 </head>
 <body>
@@ -96,28 +116,71 @@
 
     <p id="vacio">Aún no tienes hábitos. Escribe el primero arriba.</p>
     <ul id="lista"></ul>
+
+    <section id="semana" hidden>
+      <h2>Esta semana</h2>
+      <div class="tabla-caja">
+        <table id="tabla-semana"></table>
+      </div>
+    </section>
   </main>
 
   <script>
-    // v0.6 (HU-6): botón "Editar" para reescribir el nombre de un hábito.
-    // (La v0.5 añadió el botón "Deshacer".)
+    // v0.7 (HU-7): tabla visual con los hábitos hechos en la semana (de lunes a domingo).
+    // (La v0.6 añadió el botón "Editar".)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
     const campo = document.getElementById("nuevo-habito");
     const lista = document.getElementById("lista");
     const vacio = document.getElementById("vacio");
+    const semana = document.getElementById("semana");
+    const tablaSemana = document.getElementById("tabla-semana");
 
-    // Cada hábito es un objeto con su nombre, las veces cumplido y el último día en que se marcó.
-    // Se guardan en localStorage (en el navegador) para que no se borren al recargar la página.
     const CLAVE = "habitos";
+    const NOMBRES_DIAS = ["L", "M", "X", "J", "V", "S", "D"];
+
+    // Convierte una fecha en un texto con formato "2026-11-30" (año-mes-día)
+    function claveDia(fecha) {
+      const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+      const dia = String(fecha.getDate()).padStart(2, "0");
+      return fecha.getFullYear() + "-" + mes + "-" + dia;
+    }
+
+    // Devuelve el día de hoy como texto "año-mes-día"
+    function hoy() {
+      return claveDia(new Date());
+    }
+
+    // Devuelve los 7 días de esta semana (lunes a domingo) como textos "año-mes-día"
+    function diasDeLaSemana() {
+      const ahora = new Date();
+      const desdeElLunes = (ahora.getDay() + 6) % 7; // lunes = 0 ... domingo = 6
+      const dias = [];
+      for (let i = 0; i < 7; i++) {
+        const dia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - desdeElLunes + i);
+        dias.push(claveDia(dia));
+      }
+      return dias;
+    }
 
     // Lee los hábitos guardados. Si no hay nada guardado, empieza con la lista vacía.
+    // Cada hábito es un objeto: su nombre, las veces cumplido y la lista de días en que se cumplió.
     function cargarHabitos() {
       try {
         const guardado = localStorage.getItem(CLAVE);
         const datos = guardado ? JSON.parse(guardado) : [];
-        return Array.isArray(datos) ? datos : [];
+        if (!Array.isArray(datos)) return [];
+        // Los hábitos de versiones anteriores solo guardaban el último día: los adaptamos
+        for (const habito of datos) {
+          if (!Array.isArray(habito.dias)) {
+            habito.dias = [];
+            const fecha = habito.ultimoDia ? new Date(habito.ultimoDia) : null;
+            if (fecha && !isNaN(fecha)) habito.dias.push(claveDia(fecha));
+          }
+          delete habito.ultimoDia;
+        }
+        return datos;
       } catch (error) {
         return [];
       }
@@ -134,9 +197,39 @@
 
     const habitos = cargarHabitos();
 
-    // Devuelve el día de hoy como texto, por ejemplo "Wed Nov 25 2026"
-    function hoy() {
-      return new Date().toDateString();
+    // Dibuja la tabla de la semana: una fila por hábito y una columna por día
+    function mostrarSemana() {
+      semana.hidden = habitos.length === 0;
+      tablaSemana.innerHTML = "";
+      const dias = diasDeLaSemana();
+
+      const cabecera = document.createElement("tr");
+      const titulo = document.createElement("th");
+      titulo.textContent = "Hábito";
+      cabecera.appendChild(titulo);
+      dias.forEach(function (dia, i) {
+        const th = document.createElement("th");
+        th.textContent = NOMBRES_DIAS[i];
+        if (dia === hoy()) th.className = "hoy"; // resalta el día de hoy
+        cabecera.appendChild(th);
+      });
+      tablaSemana.appendChild(cabecera);
+
+      for (const habito of habitos) {
+        const fila = document.createElement("tr");
+        const nombre = document.createElement("td");
+        nombre.textContent = habito.nombre;
+        fila.appendChild(nombre);
+        for (const dia of dias) {
+          const celda = document.createElement("td");
+          const hecho = habito.dias.includes(dia);
+          celda.textContent = hecho ? "✓" : "–";
+          celda.className = hecho ? "hecho" : "sin-hacer";
+          celda.title = hecho ? "Cumplido" : "Sin cumplir";
+          fila.appendChild(celda);
+        }
+        tablaSemana.appendChild(fila);
+      }
     }
 
     // Dibuja la lista de hábitos en la página
@@ -153,26 +246,14 @@
         contador.textContent = habito.veces === 1 ? "1 vez" : habito.veces + " veces";
 
         // El botón solo se puede pulsar una vez al día por hábito
-        const yaHecho = habito.ultimoDia === hoy();
+        const yaHecho = habito.dias.includes(hoy());
         if (yaHecho) li.className = "cumplido"; // se ve en verde
         const boton = document.createElement("button");
         boton.textContent = yaHecho ? "Hecho hoy" : "Cumplido hoy";
         boton.disabled = yaHecho;
         boton.addEventListener("click", function () {
           habito.veces = habito.veces + 1;
-          habito.ultimoDia = hoy();
-          guardarHabitos();
-          mostrarHabitos();
-        });
-
-        // Botón para borrar el hábito (pregunta antes, por si te equivocas al pulsar)
-        const borrar = document.createElement("button");
-        borrar.className = "borrar";
-        borrar.textContent = "Borrar";
-        borrar.setAttribute("aria-label", "Borrar el hábito " + habito.nombre);
-        borrar.addEventListener("click", function () {
-          if (!confirm("¿Borrar el hábito \"" + habito.nombre + "\"?")) return;
-          habitos.splice(habitos.indexOf(habito), 1);
+          habito.dias.push(hoy());
           guardarHabitos();
           mostrarHabitos();
         });
@@ -186,7 +267,7 @@
           deshacer.setAttribute("aria-label", "Deshacer el marcado de " + habito.nombre);
           deshacer.addEventListener("click", function () {
             habito.veces = Math.max(0, habito.veces - 1);
-            habito.ultimoDia = null;
+            habito.dias = habito.dias.filter(function (dia) { return dia !== hoy(); });
             guardarHabitos();
             mostrarHabitos();
           });
@@ -207,6 +288,18 @@
           mostrarHabitos();
         });
 
+        // Botón para borrar el hábito (pregunta antes, por si te equivocas al pulsar)
+        const borrar = document.createElement("button");
+        borrar.className = "borrar";
+        borrar.textContent = "Borrar";
+        borrar.setAttribute("aria-label", "Borrar el hábito " + habito.nombre);
+        borrar.addEventListener("click", function () {
+          if (!confirm("¿Borrar el hábito \"" + habito.nombre + "\"?")) return;
+          habitos.splice(habitos.indexOf(habito), 1);
+          guardarHabitos();
+          mostrarHabitos();
+        });
+
         li.append(nombre, contador, boton);
         if (deshacer) li.append(deshacer);
         li.append(editar, borrar);
@@ -214,6 +307,7 @@
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
       vacio.hidden = habitos.length > 0;
+      mostrarSemana();
     }
 
     // Se ejecuta al pulsar el botón o la tecla Intro
@@ -221,7 +315,7 @@
       evento.preventDefault(); // evita que la página se recargue
       const nombre = campo.value.trim();
       if (nombre === "") return; // no añade hábitos vacíos
-      habitos.push({ nombre: nombre, veces: 0, ultimoDia: null });
+      habitos.push({ nombre: nombre, veces: 0, dias: [] });
       guardarHabitos();
       campo.value = "";
       campo.focus();
