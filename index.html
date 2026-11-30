@@ -99,8 +99,8 @@
   </main>
 
   <script>
-    // v0.5 (HU-6): botón "Deshacer" para quitar un "Cumplido hoy" marcado por error.
-    // (La v0.4 añadió el botón Borrar y los colores.)
+    // v0.6 (HU-6): botón "Editar" para reescribir el nombre de un hábito.
+    // (La v0.5 añadió el botón "Deshacer".)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
@@ -192,9 +192,24 @@
           });
         }
 
+        // Botón para reescribir el nombre del hábito (mantiene su contador y sus datos)
+        const editar = document.createElement("button");
+        editar.className = "secundario";
+        editar.textContent = "Editar";
+        editar.setAttribute("aria-label", "Editar el nombre de " + habito.nombre);
+        editar.addEventListener("click", function () {
+          const nuevoNombre = prompt("Nuevo nombre del hábito:", habito.nombre);
+          if (nuevoNombre === null) return; // si cancelas, no cambia nada
+          const limpio = nuevoNombre.trim();
+          if (limpio === "") return; // no permite dejar el nombre vacío
+          habito.nombre = limpio;
+          guardarHabitos();
+          mostrarHabitos();
+        });
+
         li.append(nombre, contador, boton);
         if (deshacer) li.append(deshacer);
-        li.append(borrar);
+        li.append(editar, borrar);
         lista.appendChild(li);
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
