@@ -84,6 +84,27 @@
     li button.borrar:hover { background: #F8E9E9; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
 
+    /* Recordatorios */
+    li .hora { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--apagado); }
+    li .hora input { flex: none; padding: 0.3rem 0.4rem; font-size: 0.85rem; }
+    .aviso {
+      margin-top: 0.5rem;
+      padding: 0.7rem 1rem;
+      background: #FFF4D6;
+      border: 1px solid #E0B94D;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    #permiso { margin: 0.75rem 0 0; }
+    #activar-avisos {
+      padding: 0.5rem 0.9rem;
+      font-size: 0.9rem;
+      color: var(--acento);
+      background: transparent;
+      border: 1px solid var(--acento);
+    }
+    #activar-avisos:hover { background: #E3F1E8; }
+
     /* Tabla de la semana */
     .tabla-caja { overflow-x: auto; }
     table {
@@ -114,6 +135,11 @@
       <button type="submit">Añadir hábito</button>
     </form>
 
+    <p id="permiso" hidden>
+      <button type="button" id="activar-avisos">Activar avisos del navegador</button>
+    </p>
+    <div id="avisos" role="status" hidden></div>
+
     <p id="vacio">Aún no tienes hábitos. Escribe el primero arriba.</p>
     <ul id="lista"></ul>
 
@@ -126,8 +152,8 @@
   </main>
 
   <script>
-    // v0.7 (HU-7): tabla visual con los hábitos hechos en la semana (de lunes a domingo).
-    // (La v0.6 añadió el botón "Editar".)
+    // v0.8 (HU-8): recordatorios. Cada hábito puede tener una hora de aviso.
+    // (La v0.7 añadió la tabla de la semana.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
@@ -136,6 +162,9 @@
     const vacio = document.getElementById("vacio");
     const semana = document.getElementById("semana");
     const tablaSemana = document.getElementById("tabla-semana");
+    const avisos = document.getElementById("avisos");
+    const permiso = document.getElementById("permiso");
+    const botonPermiso = document.getElementById("activar-avisos");
 
     const CLAVE = "habitos";
     const NOMBRES_DIAS = ["L", "M", "X", "J", "V", "S", "D"];
@@ -196,6 +225,65 @@
     }
 
     const habitos = cargarHabitos();
+
+    // Devuelve la hora actual como texto "HH:MM", por ejemplo "20:30"
+    function horaActual() {
+      const ahora = new Date();
+      return String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
+    }
+
+    // Envía una notificación del navegador (solo si el usuario ha dado permiso)
+    function enviarNotificacion(habito) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      try {
+        new Notification("Contador de hábitos", { body: "Es hora de: " + habito.nombre });
+      } catch (error) {
+        console.error("No se ha podido mostrar la notificación", error);
+      }
+    }
+
+    // Mira si algún hábito ha llegado a su hora de recordatorio y todavía no está cumplido hoy.
+    // Solo avisa una vez al día por hábito.
+    function comprobarRecordatorios() {
+      let hayCambios = false;
+      for (const habito of habitos) {
+        if (!habito.recordatorio) continue;                    // sin recordatorio
+        if (habito.dias.includes(hoy())) continue;             // ya cumplido hoy
+        if (habito.avisadoDia === hoy()) continue;             // ya avisado hoy
+        if (horaActual() < habito.recordatorio) continue;      // todavía no es la hora
+        habito.avisadoDia = hoy();
+        hayCambios = true;
+        enviarNotificacion(habito);
+      }
+      if (hayCambios) {
+        guardarHabitos();
+        mostrarHabitos();
+      }
+    }
+
+    // Muestra en la página los avisos de los hábitos pendientes (ya les tocaba y no están cumplidos)
+    function mostrarAvisos() {
+      avisos.innerHTML = "";
+      const pendientes = habitos.filter(function (habito) {
+        return habito.recordatorio && habito.avisadoDia === hoy() && !habito.dias.includes(hoy());
+      });
+      for (const habito of pendientes) {
+        const aviso = document.createElement("div");
+        aviso.className = "aviso";
+        aviso.textContent = "⏰ Te toca: " + habito.nombre + " (" + habito.recordatorio + ")";
+        avisos.appendChild(aviso);
+      }
+      avisos.hidden = pendientes.length === 0;
+    }
+
+    // Muestra el botón para activar las notificaciones del navegador (solo si aún no se ha decidido)
+    function mostrarPermiso() {
+      permiso.hidden = !("Notification" in window) || Notification.permission !== "default";
+    }
+
+    botonPermiso.addEventListener("click", function () {
+      Promise.resolve(Notification.requestPermission()).then(mostrarPermiso).catch(mostrarPermiso);
+    });
 
     // Dibuja la tabla de la semana: una fila por hábito y una columna por día
     function mostrarSemana() {
@@ -300,13 +388,30 @@
           mostrarHabitos();
         });
 
-        li.append(nombre, contador, boton);
+        // Hora del recordatorio (opcional). Si la dejas vacía, ese hábito no avisa.
+        const hora = document.createElement("label");
+        hora.className = "hora";
+        const campoHora = document.createElement("input");
+        campoHora.type = "time";
+        campoHora.value = habito.recordatorio || "";
+        campoHora.setAttribute("aria-label", "Hora del recordatorio de " + habito.nombre);
+        campoHora.addEventListener("change", function () {
+          habito.recordatorio = campoHora.value;
+          habito.avisadoDia = null; // con una hora nueva, puede volver a avisar hoy
+          guardarHabitos();
+          mostrarHabitos();
+          comprobarRecordatorios();
+        });
+        hora.append("Aviso ", campoHora);
+
+        li.append(nombre, contador, hora, boton);
         if (deshacer) li.append(deshacer);
         li.append(editar, borrar);
         lista.appendChild(li);
       }
       // Si no hay hábitos se ve el mensaje de lista vacía
       vacio.hidden = habitos.length > 0;
+      mostrarAvisos();
       mostrarSemana();
     }
 
@@ -315,7 +420,7 @@
       evento.preventDefault(); // evita que la página se recargue
       const nombre = campo.value.trim();
       if (nombre === "") return; // no añade hábitos vacíos
-      habitos.push({ nombre: nombre, veces: 0, dias: [] });
+      habitos.push({ nombre: nombre, veces: 0, dias: [], recordatorio: "", avisadoDia: null });
       guardarHabitos();
       campo.value = "";
       campo.focus();
@@ -323,6 +428,9 @@
     });
 
     mostrarHabitos();
+    mostrarPermiso();
+    comprobarRecordatorios();
+    setInterval(comprobarRecordatorios, 30000); // revisa los recordatorios cada 30 segundos
   </script>
 </body>
 </html>
