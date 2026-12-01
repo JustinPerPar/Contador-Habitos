@@ -105,7 +105,37 @@
     }
     #activar-avisos:hover { background: #E3F1E8; }
 
-    /* Tabla de la semana */
+    /* Selector de vistas (Día / Semana / Mes) */
+    .vistas { display: flex; gap: 0.25rem; margin-top: 1.5rem; }
+    .vistas button {
+      flex: 1;
+      color: var(--tinta);
+      background: transparent;
+      border: 1px solid var(--linea);
+    }
+    .vistas button:hover { background: #EBF0EC; }
+    .vistas button[aria-pressed="true"] { color: var(--blanco); background: var(--acento); border-color: var(--acento); }
+    .vistas button[aria-pressed="true"]:hover { background: #276A4D; }
+
+    /* Cabecera del periodo (flechas + título) */
+    .cabecera-periodo { display: flex; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0.75rem; }
+    .cabecera-periodo h2 { flex: 1; margin: 0; text-align: center; font-size: 1.05rem; }
+    .cabecera-periodo button {
+      padding: 0.4rem 0.8rem;
+      color: var(--apagado);
+      background: transparent;
+      border: 1px solid var(--linea);
+    }
+    .cabecera-periodo button:hover { background: #EBF0EC; }
+    .cabecera-periodo button:disabled,
+    .cabecera-periodo button:disabled:hover {
+      opacity: 0.4;
+      color: var(--apagado);
+      background: transparent;
+      border: 1px solid var(--linea);
+    }
+
+    /* Tablas de la semana y del mes */
     .tabla-caja { overflow-x: auto; }
     table {
       width: 100%;
@@ -119,7 +149,21 @@
       border: 1px solid var(--linea);
       font-size: 0.9rem;
     }
-    th:first-child, td:first-child { text-align: left; }
+    th:first-child, td:first-child {
+      text-align: left;
+      position: sticky;
+      left: 0;
+      min-width: 6rem;
+      background: var(--blanco);
+    }
+    table.mes th, table.mes td { padding: 0.3rem 0.25rem; min-width: 1.7rem; font-size: 0.8rem; }
+    table.mes th:first-child, table.mes td:first-child {
+      max-width: 8rem;
+      padding-left: 0.5rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     th.hoy { background: #E3F1E8; }
     td.hecho { background: var(--acento); color: var(--blanco); font-weight: 700; }
     td.sin-hacer { color: var(--apagado); }
@@ -141,27 +185,42 @@
     <div id="avisos" role="status" hidden></div>
 
     <p id="vacio">Aún no tienes hábitos. Escribe el primero arriba.</p>
+    <div class="vistas" id="vistas" role="group" aria-label="Vista" hidden>
+      <button type="button" data-vista="dia" aria-pressed="true">Día</button>
+      <button type="button" data-vista="semana" aria-pressed="false">Semana</button>
+      <button type="button" data-vista="mes" aria-pressed="false">Mes</button>
+    </div>
+
     <ul id="lista"></ul>
 
-    <section id="semana" hidden>
-      <h2>Esta semana</h2>
+    <section id="periodo" hidden>
+      <div class="cabecera-periodo">
+        <button type="button" id="anterior" aria-label="Periodo anterior">‹</button>
+        <h2 id="titulo-periodo"></h2>
+        <button type="button" id="siguiente" aria-label="Periodo siguiente">›</button>
+      </div>
       <div class="tabla-caja">
-        <table id="tabla-semana"></table>
+        <table id="tabla"></table>
       </div>
     </section>
   </main>
 
   <script>
-    // v0.8 (HU-8): recordatorios. Cada hábito puede tener una hora de aviso.
-    // (La v0.7 añadió la tabla de la semana.)
+    // v0.9 (HU-9): vistas Día, Semana y Mes (con flechas para ver periodos anteriores).
+    // (La v0.8 añadió los recordatorios.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
     const campo = document.getElementById("nuevo-habito");
     const lista = document.getElementById("lista");
     const vacio = document.getElementById("vacio");
-    const semana = document.getElementById("semana");
-    const tablaSemana = document.getElementById("tabla-semana");
+    const vistas = document.getElementById("vistas");
+    const botonesVista = vistas.querySelectorAll("button");
+    const periodo = document.getElementById("periodo");
+    const tituloPeriodo = document.getElementById("titulo-periodo");
+    const botonAnterior = document.getElementById("anterior");
+    const botonSiguiente = document.getElementById("siguiente");
+    const tabla = document.getElementById("tabla");
     const avisos = document.getElementById("avisos");
     const permiso = document.getElementById("permiso");
     const botonPermiso = document.getElementById("activar-avisos");
@@ -179,18 +238,6 @@
     // Devuelve el día de hoy como texto "año-mes-día"
     function hoy() {
       return claveDia(new Date());
-    }
-
-    // Devuelve los 7 días de esta semana (lunes a domingo) como textos "año-mes-día"
-    function diasDeLaSemana() {
-      const ahora = new Date();
-      const desdeElLunes = (ahora.getDay() + 6) % 7; // lunes = 0 ... domingo = 6
-      const dias = [];
-      for (let i = 0; i < 7; i++) {
-        const dia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - desdeElLunes + i);
-        dias.push(claveDia(dia));
-      }
-      return dias;
     }
 
     // Lee los hábitos guardados. Si no hay nada guardado, empieza con la lista vacía.
@@ -225,6 +272,11 @@
     }
 
     const habitos = cargarHabitos();
+
+    // Vista que se está mirando ("dia", "semana" o "mes") y cuántos periodos nos hemos movido
+    // hacia atrás (0 = el actual, -1 = el anterior, -2 = el de antes...)
+    let vista = "dia";
+    let desplazamiento = 0;
 
     // Devuelve la hora actual como texto "HH:MM", por ejemplo "20:30"
     function horaActual() {
@@ -285,40 +337,105 @@
       Promise.resolve(Notification.requestPermission()).then(mostrarPermiso).catch(mostrarPermiso);
     });
 
-    // Dibuja la tabla de la semana: una fila por hábito y una columna por día
-    function mostrarSemana() {
-      semana.hidden = habitos.length === 0;
-      tablaSemana.innerHTML = "";
-      const dias = diasDeLaSemana();
+    // Devuelve las fechas del periodo que se está mirando:
+    // los 7 días de la semana (lunes a domingo) o todos los días del mes
+    function diasDelPeriodo() {
+      const ahora = new Date();
+      const dias = [];
+      if (vista === "semana") {
+        const desdeElLunes = (ahora.getDay() + 6) % 7; // lunes = 0 ... domingo = 6
+        for (let i = 0; i < 7; i++) {
+          dias.push(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - desdeElLunes + desplazamiento * 7 + i));
+        }
+      } else {
+        const primero = new Date(ahora.getFullYear(), ahora.getMonth() + desplazamiento, 1);
+        const total = new Date(primero.getFullYear(), primero.getMonth() + 1, 0).getDate();
+        for (let i = 1; i <= total; i++) {
+          dias.push(new Date(primero.getFullYear(), primero.getMonth(), i));
+        }
+      }
+      return dias;
+    }
+
+    // Texto del título: "Semana del 30 nov al 6 dic" o "Diciembre 2026"
+    function textoDelPeriodo(dias) {
+      if (vista === "mes") {
+        const mes = dias[0].toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+        return mes.charAt(0).toUpperCase() + mes.slice(1);
+      }
+      const formato = { day: "numeric", month: "short" };
+      return "Semana del " + dias[0].toLocaleDateString("es-ES", formato) +
+             " al " + dias[6].toLocaleDateString("es-ES", formato);
+    }
+
+    // Dibuja la tabla de la semana o del mes: una fila por hábito y una columna por día
+    function mostrarPeriodo() {
+      const dias = diasDelPeriodo();
+      tituloPeriodo.textContent = textoDelPeriodo(dias);
+      botonSiguiente.disabled = desplazamiento >= 0; // no se puede mirar el futuro
+      tabla.className = vista === "mes" ? "mes" : "";
+      tabla.innerHTML = "";
 
       const cabecera = document.createElement("tr");
       const titulo = document.createElement("th");
       titulo.textContent = "Hábito";
       cabecera.appendChild(titulo);
-      dias.forEach(function (dia, i) {
+      dias.forEach(function (fecha, i) {
         const th = document.createElement("th");
-        th.textContent = NOMBRES_DIAS[i];
-        if (dia === hoy()) th.className = "hoy"; // resalta el día de hoy
+        th.textContent = vista === "semana" ? NOMBRES_DIAS[i] + " " + fecha.getDate() : fecha.getDate();
+        if (claveDia(fecha) === hoy()) th.className = "hoy"; // resalta el día de hoy
         cabecera.appendChild(th);
       });
-      tablaSemana.appendChild(cabecera);
+      tabla.appendChild(cabecera);
 
       for (const habito of habitos) {
         const fila = document.createElement("tr");
         const nombre = document.createElement("td");
         nombre.textContent = habito.nombre;
+        nombre.title = habito.nombre;
         fila.appendChild(nombre);
-        for (const dia of dias) {
+        for (const fecha of dias) {
           const celda = document.createElement("td");
-          const hecho = habito.dias.includes(dia);
+          const hecho = habito.dias.includes(claveDia(fecha));
           celda.textContent = hecho ? "✓" : "–";
           celda.className = hecho ? "hecho" : "sin-hacer";
           celda.title = hecho ? "Cumplido" : "Sin cumplir";
           fila.appendChild(celda);
         }
-        tablaSemana.appendChild(fila);
+        tabla.appendChild(fila);
       }
     }
+
+    // Enseña la vista elegida: la lista (Día) o la tabla (Semana / Mes)
+    function mostrarVista() {
+      const hayHabitos = habitos.length > 0;
+      vistas.hidden = !hayHabitos;
+      for (const boton of botonesVista) {
+        boton.setAttribute("aria-pressed", String(boton.dataset.vista === vista));
+      }
+      lista.hidden = vista !== "dia";
+      periodo.hidden = vista === "dia" || !hayHabitos;
+      if (!periodo.hidden) mostrarPeriodo();
+    }
+
+    // Cambiar de vista con los botones Día / Semana / Mes
+    for (const boton of botonesVista) {
+      boton.addEventListener("click", function () {
+        vista = boton.dataset.vista;
+        desplazamiento = 0;
+        mostrarVista();
+      });
+    }
+
+    // Flechas para ir al periodo anterior o volver al siguiente
+    botonAnterior.addEventListener("click", function () {
+      desplazamiento = desplazamiento - 1;
+      mostrarVista();
+    });
+    botonSiguiente.addEventListener("click", function () {
+      if (desplazamiento < 0) desplazamiento = desplazamiento + 1;
+      mostrarVista();
+    });
 
     // Dibuja la lista de hábitos en la página
     function mostrarHabitos() {
@@ -412,7 +529,7 @@
       // Si no hay hábitos se ve el mensaje de lista vacía
       vacio.hidden = habitos.length > 0;
       mostrarAvisos();
-      mostrarSemana();
+      mostrarVista();
     }
 
     // Se ejecuta al pulsar el botón o la tecla Intro
