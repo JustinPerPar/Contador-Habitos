@@ -83,6 +83,7 @@
     li button.borrar { color: #8A2D2D; background: transparent; border: 1px solid var(--linea); }
     li button.borrar:hover { background: #F8E9E9; }
     #vacio { margin: 1.5rem 0 0; color: var(--apagado); }
+    #error { margin: 0.5rem 0 0; color: #8A2D2D; font-weight: 600; }
 
     /* Recordatorios */
     li .hora { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--apagado); }
@@ -175,9 +176,10 @@
 
     <form id="formulario">
       <input id="nuevo-habito" type="text" placeholder="Ej: Beber 2 litros de agua"
-             aria-label="Nombre del hábito" autocomplete="off">
+             aria-label="Nombre del hábito" autocomplete="off" aria-describedby="error">
       <button type="submit">Añadir hábito</button>
     </form>
+    <p id="error" role="alert" hidden></p>
 
     <p id="permiso" hidden>
       <button type="button" id="activar-avisos">Activar avisos del navegador</button>
@@ -206,13 +208,14 @@
   </main>
 
   <script>
-    // v0.9 (HU-9): vistas Día, Semana y Mes (con flechas para ver periodos anteriores).
-    // (La v0.8 añadió los recordatorios.)
+    // v0.10 (HU-10): evitar hábitos duplicados (al añadir y al editar el nombre).
+    // (La v0.9 añadió las vistas Día, Semana y Mes.)
 
     // Cogemos los elementos de la página que vamos a usar
     const formulario = document.getElementById("formulario");
     const campo = document.getElementById("nuevo-habito");
     const lista = document.getElementById("lista");
+    const error = document.getElementById("error");
     const vacio = document.getElementById("vacio");
     const vistas = document.getElementById("vistas");
     const botonesVista = vistas.querySelectorAll("button");
@@ -238,6 +241,31 @@
     // Devuelve el día de hoy como texto "año-mes-día"
     function hoy() {
       return claveDia(new Date());
+    }
+
+    // Prepara un nombre para compararlo: sin espacios de sobra, sin mayúsculas y sin tildes.
+    // Así "Agua", " agua " y "ÁGUA" cuentan como el mismo hábito.
+    function normalizar(texto) {
+      return texto.trim().replace(/\s+/g, " ").toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    // Busca si ya existe un hábito con ese nombre (se puede ignorar uno, para cuando se edita)
+    function buscarDuplicado(nombre, ignorar) {
+      const buscado = normalizar(nombre);
+      return habitos.find(function (habito) {
+        return habito !== ignorar && normalizar(habito.nombre) === buscado;
+      });
+    }
+
+    // Muestra u oculta el mensaje de error debajo del formulario
+    function mostrarError(mensaje) {
+      error.textContent = mensaje;
+      error.hidden = false;
+    }
+    function quitarError() {
+      error.hidden = true;
+      campo.removeAttribute("aria-invalid");
     }
 
     // Lee los hábitos guardados. Si no hay nada guardado, empieza con la lista vacía.
@@ -486,8 +514,14 @@
         editar.addEventListener("click", function () {
           const nuevoNombre = prompt("Nuevo nombre del hábito:", habito.nombre);
           if (nuevoNombre === null) return; // si cancelas, no cambia nada
-          const limpio = nuevoNombre.trim();
+          const limpio = nuevoNombre.trim().replace(/\s+/g, " ");
           if (limpio === "") return; // no permite dejar el nombre vacío
+          const repetido = buscarDuplicado(limpio, habito);
+          if (repetido) {
+            mostrarError("Ya tienes el hábito «" + repetido.nombre + "». Elige otro nombre.");
+            return;
+          }
+          quitarError();
           habito.nombre = limpio;
           guardarHabitos();
           mostrarHabitos();
@@ -532,11 +566,22 @@
       mostrarVista();
     }
 
+    // El mensaje de error desaparece en cuanto vuelves a escribir
+    campo.addEventListener("input", quitarError);
+
     // Se ejecuta al pulsar el botón o la tecla Intro
     formulario.addEventListener("submit", function (evento) {
       evento.preventDefault(); // evita que la página se recargue
-      const nombre = campo.value.trim();
+      const nombre = campo.value.trim().replace(/\s+/g, " "); // quita espacios de sobra
       if (nombre === "") return; // no añade hábitos vacíos
+      const repetido = buscarDuplicado(nombre, null);
+      if (repetido) {
+        campo.setAttribute("aria-invalid", "true");
+        mostrarError("Ya tienes el hábito «" + repetido.nombre + "». Prueba con otro nombre.");
+        campo.focus();
+        return; // no lo añade
+      }
+      quitarError();
       habitos.push({ nombre: nombre, veces: 0, dias: [], recordatorio: "", avisadoDia: null });
       guardarHabitos();
       campo.value = "";
